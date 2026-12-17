@@ -1,0 +1,74 @@
+\documentclass[12pt]{article}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{geometry}
+\geometry{a4paper, margin=2.5cm}
+
+\title{Explicația variației erorii MSE în funcție de ordinul modelului AR(p)}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+Considerăm modelul autoregresiv de ordin \(p\):
+
+\[
+x[n]=c+\sum_{k=1}^{p}a_kx[n-k]+\varepsilon[n],
+\]
+
+unde \(c\) este termenul liber, \(a_k\) sunt coeficienții autoregresivi, iar \(\varepsilon[n]\) reprezintă eroarea de modelare.
+
+Coeficienții modelului sunt determinați prin metoda celor mai mici pătrate, utilizând soluția în formă închisă:
+
+\[
+\boxed{\hat{\theta}=(X^TX)^{-1}X^TY}
+\]
+
+Această soluție minimizează eroarea pătratică pe datele de antrenare:
+
+\[
+MSE_{\text{train}}(p)=
+\frac{1}{K}\sum_{n=1}^{K}(y_n-\hat y_n)^2.
+\]
+
+Din punct de vedere teoretic, creșterea ordinului \(p\) introduce coeficienți suplimentari și extinde mulțimea soluțiilor posibile. Un model AR(p+1) poate reproduce orice model AR(p) prin alegerea coeficientului suplimentar egal cu zero.
+
+Prin urmare, dacă toate modelele sunt antrenate și evaluate pe aceleași observații, avem:
+
+\[
+\boxed{MSE_{\text{train}}(p+1)\leq MSE_{\text{train}}(p)}
+\]
+
+Totuși, această proprietate nu este garantată pentru eroarea calculată pe datele de test.
+
+În implementarea realizată, seria temporală este împărțită în două componente:
+
+- 80\% dintre observații sunt utilizate pentru antrenarea modelului;
+
+- 20\% dintre observații sunt utilizate pentru evaluarea predicțiilor.
+
+Coeficienții modelului sunt determinați exclusiv pe datele de antrenare, iar ulterior se realizează o predicție autoregresivă recursivă pentru întregul interval de test.
+
+În cazul predicției recursive, valorile estimate anterior sunt utilizate pentru calcularea predicțiilor următoare:
+
+\[
+\hat{x}[n]=\hat c+\sum_{k=1}^{p}\hat a_k\tilde{x}[n-k],
+\]
+
+unde \(\tilde{x}[n-k]\) reprezintă valoarea reală, dacă aceasta aparține intervalului de antrenare, respectiv valoarea prezisă anterior, dacă aparține intervalului de test.
+
+Astfel, erorile produse la primii pași de predicție se pot propaga și acumula la pașii următori.
+
+În consecință, creșterea ordinului modelului nu garantează reducerea erorii de predicție pe datele de test:
+
+\[
+\boxed{MSE_{\text{test}}(p+1)\not\leq MSE_{\text{test}}(p)}
+\]
+
+Aceasta explică variațiile observate în grafic, inclusiv creșterea erorii la trecerea de la AR(5) la AR(10), urmată de o scădere pentru ordine mai mari.
+
+Concluzie: Forma închisă garantează minimizarea erorii pătratice pe datele utilizate la antrenare, dar nu și pe datele de test. Prin urmare, forma nemonotonă a graficului MSE este justificată de faptul că evaluarea se realizează pe observații necunoscute modelului, folosind predicții recursive. Ordinul optim trebuie ales în funcție de eroarea de predicție pe datele de validare, nu exclusiv de eroarea minimă de antrenare.
+
+\end{document}
