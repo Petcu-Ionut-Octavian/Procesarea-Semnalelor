@@ -2,12 +2,10 @@
 
 import numpy as np
 import matplotlib.pyplot as plt
-from statsmodels.tsa.ar_model import AutoReg
-from sklearn.metrics import mean_squared_error
 
 
 # =====================================================
-# PARAMETRI GLOBALI 
+# PARAMETRI GLOBALI
 # =====================================================
 
 N = 1000
@@ -24,17 +22,78 @@ AMP2 = 3
 FREQ1 = 1 / 50
 FREQ2 = 1 / 120
 
-# zgomot
+# Zgomot
 NOISE_STD = 2
 
-# model AR
+# Model AR
 P = 20
 
-# predictie m pasi
+# Predictie m pasi
 M = 5
 
-# seed pentru reproductibilitate
+# Seed pentru reproductibilitate
 SEED = 42
+
+
+# =====================================================
+# FUNCTII PENTRU MODELUL AR
+# =====================================================
+
+def antrenare_AR(x, p):
+
+    N = len(x)
+
+    # Matricea observatiilor
+    X = np.ones((N - p, p + 1))
+
+    for i in range(p, N):
+        for j in range(1, p + 1):
+            X[i - p, j] = x[i - j]
+
+    # Vectorul valorilor reale
+    Y = x[p:]
+
+    # Forma inchisa OLS:
+    # theta = (X^T X)^(-1) X^T Y
+
+    A = X.T @ X
+    b = X.T @ Y
+
+    try:
+        theta = np.linalg.solve(A, b)
+    except np.linalg.LinAlgError:
+        theta = np.linalg.pinv(X) @ Y
+
+    return theta
+
+
+def predictie_AR(x, theta, start, end):
+
+    p = len(theta) - 1
+
+    # Copiem valorile cunoscute
+    valori = list(x)
+
+    predictii = []
+
+    for n in range(start, end + 1):
+
+        # Termenul liber
+        valoare = theta[0]
+
+        # Suma termenilor AR
+        for j in range(1, p + 1):
+            valoare += theta[j] * valori[n - j]
+
+        predictii.append(valoare)
+        valori.append(valoare)
+
+    return np.array(predictii)
+
+
+def calcul_MSE(y_real, y_pred):
+
+    return np.mean((y_real - y_pred) ** 2)
 
 
 # =====================================================
@@ -76,7 +135,6 @@ ax[3].plot(t, x)
 ax[3].set_title("Serie finala")
 
 plt.tight_layout()
-# plt.show()
 plt.savefig("Afisare componente.pdf")
 
 
@@ -92,11 +150,12 @@ autocorr = autocorr / autocorr[0]
 
 plt.figure(figsize=(10, 5))
 plt.plot(autocorr)
+
 plt.title("Autocorelatie")
 plt.xlabel("Lag")
 plt.ylabel("ACF (AutoCorrelation Function)")
 plt.grid()
-# plt.show()
+
 plt.savefig("ACF (AutoCorrelation Function).pdf")
 
 
@@ -104,14 +163,23 @@ plt.savefig("ACF (AutoCorrelation Function).pdf")
 # (c) MODEL AR(p)
 # =====================================================
 
-model = AutoReg(x, lags=P)
+# Calculam coeficientii prin forma inchisa
+theta = antrenare_AR(x, P)
 
-model_fit = model.fit()
+# Predictie cu un pas folosind valori reale anterioare
+pred = []
 
-pred = model_fit.predict(
-    start=P,
-    end=N - 1
-)
+for n in range(P, N):
+
+    valoare = theta[0]
+
+    for j in range(1, P + 1):
+        valoare += theta[j] * x[n - j]
+
+    pred.append(valoare)
+
+pred = np.array(pred)
+
 
 plt.figure(figsize=(12, 6))
 
@@ -126,7 +194,7 @@ plt.plot(
 
 plt.legend()
 plt.grid()
-# plt.show()
+
 plt.savefig("Predictii.pdf")
 
 
@@ -134,19 +202,24 @@ plt.savefig("Predictii.pdf")
 # EROARE AR
 # =====================================================
 
-mse = mean_squared_error(x[P:], pred)
+mse = calcul_MSE(x[P:], pred)
 
 print()
 print("===== AR =====")
 print(f"Ordin p = {P}")
 print(f"MSE = {mse:.6f}")
 
+print("\nCoeficientii modelului:")
+print(theta)
+
 
 # =====================================================
 # (d) PREDICTIE M PASI IN VIITOR
 # =====================================================
 
-future = model_fit.predict(
+future = predictie_AR(
+    x,
+    theta,
     start=N,
     end=N + M - 1
 )
@@ -155,12 +228,13 @@ print()
 print(f"Predictie pentru urmatorii {M} pasi:")
 print(future)
 
+
 plt.figure(figsize=(12, 6))
 
-# seria originală
+# Seria originala
 plt.plot(t, x, label="Serie originala")
 
-# punctele prezise în viitor
+# Punctele prezise in viitor
 t_future = np.arange(N, N + M)
 
 plt.stem(
@@ -177,9 +251,8 @@ plt.ylabel("x[n]")
 plt.title("Predictie AR in viitor")
 plt.legend()
 plt.grid(True)
-plt.xlim(900,1100)
+plt.xlim(900, 1100)
 
-# plt.show()
 plt.savefig("Predictie AR in viitor.pdf")
 
 
@@ -206,15 +279,18 @@ for p in candidate_p:
 
     try:
 
-        model = AutoReg(train, lags=p)
-        fit = model.fit()
+        # Antrenare folosind forma inchisa
+        theta_p = antrenare_AR(train, p)
 
-        pred = fit.predict(
+        # Predictie recursiva pe intervalul test
+        pred_test = predictie_AR(
+            train,
+            theta_p,
             start=len(train),
             end=len(train) + len(test) - 1
         )
 
-        mse = mean_squared_error(test, pred)
+        mse = calcul_MSE(test, pred_test)
 
         mse_values.append(mse)
 
@@ -235,8 +311,7 @@ print(f"Cel mai bun p = {best_p}")
 print(f"MSE minim = {best_mse:.6f}")
 
 
-
-plt.figure(figsize=(8,5))
+plt.figure(figsize=(8, 5))
 
 plt.plot(candidate_p, mse_values, '-o')
 
@@ -245,5 +320,4 @@ plt.ylabel("MSE")
 plt.title("MSE in functie de ordinul AR(p)")
 plt.grid(True)
 
-# plt.show()
 plt.savefig("MSE in functie de ordinul AR(p).pdf")
